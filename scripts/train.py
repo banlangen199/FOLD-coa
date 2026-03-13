@@ -18,6 +18,9 @@ Training script for Chain-of-Action models.
 """
 
 import hydra
+import sys
+import os
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.workspace import Workspace
 
 
@@ -28,3 +31,23 @@ def main(cfg):
 
 if __name__ == "__main__":
     main()
+
+
+
+# export COPPELIASIM_ROOT=/mnt/xjtu/tjy/Colosseum/CoppeliaSim_Edu_V4_1_0_Ubuntu20_04
+
+# export QT_QPA_PLATFORM_PLUGIN_PATH=$COPPELIASIM_ROOT
+# export LIBGL_ALWAYS_SOFTWARE=1
+# export LIBGL_DRIVERS_PATH=/usr/lib/x86_64-linux-gnu/dri
+# export MESA_LOADER_DRIVER_OVERRIDE=swrast
+# export LD_PRELOAD=/lib/x86_64-linux-gnu/libffi.so.7
+# export LD_LIBRARY_PATH=$COPPELIASIM_ROOT:/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu
+
+# xvfb-run -a -s "-screen 0 1920x1080x24" \
+# python scripts/eval.py \
+# task=turn_tap \
+# snapshot=./exp_local/coa/train_turn_tap_20260122113135/checkpoints/coa_20000.pt \
+# env.renderer=opengl
+#xvfb-run -a -s "-screen 0 1920x1080x24" python scripts/train.py task=push_button method.action_order="FOLD" env.renderer=opengl
+# xvfb-run -a -s "-screen 0 1920x1080x24" python scripts/eval.py task=turn_tap snapshot=exp_local/coa/train_turn_tap_FOLD_20260309225057/checkpoints/coa_20000.pt env.renderer=opengl
+# xvfb-run -a -s "-screen 0 1920x1080x24" python scripts/eval.py task=push_button snapshot=exp_local/coa/train_push_button_FOLD_20260312181345/checkpoints/coa_20000.pt env.renderer=opengl

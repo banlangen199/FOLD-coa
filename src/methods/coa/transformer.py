@@ -256,6 +256,7 @@ class TransformerDecoder(nn.Module):
             current_input = self.sos_embedding.repeat(1,memory.shape[1],1)
             # current_input = torch.cat([current_input, de_action_head(tgt)], dim=0)
 
+
             # 逐步生成 action_seq 个后续步骤
             for step in range(action_seq):
                 length = current_input.shape[0]
@@ -292,7 +293,7 @@ class TransformerDecoder(nn.Module):
                 next_action_embed = x[-1]  # 取最后一个时间步的输出 [B, D]
 
                 current_input = torch.cat([current_input, next_action_embed.unsqueeze(0)], dim=0)
-                
+
                 # 简化的停止条件判断
                 if action_order == 'REVERSE':
                     v_sp = (action_head(current_input[1]) - proprio)[...,:3]
@@ -313,6 +314,54 @@ class TransformerDecoder(nn.Module):
                 elif action_order == 'FORWARD':
                     if step + 1 == execution_length:
                         break
+                elif action_order == 'FOLD':
+
+                    generated = current_input[1:]  # 去掉 SOS, 形状 [L, B, D]
+                    num_gen = generated.shape[0]
+
+                    # 只要生成了至少两个动作 (aT 和 a1)，就可以开始判断相遇
+                    if num_gen >= 2:
+                        # 总是取当前序列中最后出现的一对“头”和“尾”进行比较
+                        # FOLD 序列: [aT, a1, aT-1, a2, aT-2, a3, ...]
+                        
+                        # 提取所有已生成的坐标
+                        all_pos = action_head(generated)[..., :3] # [L, B, 3]
+                        tail_pos = all_pos[0::2]
+                        head_pos = all_pos[1::2]
+                        
+                        # 当前最末端的头尾对
+                        curr_tail = tail_pos[-1]
+                        curr_head = head_pos[-1]
+                        v_current = curr_tail - curr_head
+                        current_gap = torch.norm(v_current, dim=-1)
+
+                        # 基本阈值判断 (由 execute_threshold 控制，可根据效果调整缩放系数)
+                        gap_is_small = (current_gap < execute_threshold).all()
+
+                        if gap_is_small:
+                            # 如果只有第一组 [aT, a1] 且间距已经达标，直接停止
+                            if tail_pos.shape[0] < 2 or head_pos.shape[0] < 2:
+                                break
+                            
+                            v_prev = tail_pos[-2] - head_pos[-2]
+                            prev_gap = torch.norm(v_prev, dim=-1)
+                            
+                            # 条件 1. 正常逼近: 间距仍在缩小且未越位 (方向未反转)
+                            normal_approaching = (current_gap <= prev_gap) & ((v_prev * v_current).sum(dim=-1) >= 0)
+                            
+                            # 条件 2. 已经越位: 头尾瞬间交错了，向量方向发生反转
+                            crossed = ((v_prev * v_current).sum(dim=-1) < 0)
+                            
+                            # 条件 3. 距离反增: 虽然未越位，但间距变大了 (错过了最佳交汇点)
+                            diverging = (current_gap > prev_gap)
+                            
+                            # 只要进入了很小的距离阈值内，不管是还在逼近、还是刚好错开、或是距离拉大，
+                            # 对于自回归而言都意味着已经“相遇”，都可以安全触发停止。
+                            stop_condition = normal_approaching | crossed | diverging
+                            
+                            if stop_condition.all():
+                                break
+
             current_input = current_input.unsqueeze(-2)
             return current_input[1:,...]
 

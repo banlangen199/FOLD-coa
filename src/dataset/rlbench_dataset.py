@@ -42,6 +42,7 @@ class ActionOrder(Enum):
     REVERSE = 1  # reverse, default setting for CoA
     FORWARD = 2  # forward, default setting for ACT and DP, for ablaiton study of CoA
     HYBRID = 3   # hybrid, for ablaiton study of CoA
+    FOLD = 4     # fold, default setting for TP
 
 class RLBenchDataset(Dataset):
     """
@@ -198,6 +199,26 @@ class RLBenchDataset(Dataset):
             # Further design needed according to specific requirements
             action_seq = np.roll(action_seq, 1, axis=0)
             action_seq = np.concatenate([action_seq, action_padding], axis=0)
+
+        elif self.action_order == ActionOrder.FOLD:
+            # FOLD mode example: fold the sequence into two halves, reverse the second half and keep 
+            # the first half in forward order,then interleave them. For example, if the original sequence is [a1, a2, a3, a4, a5], after folding it becomes [a5, a1, a4, a2, a3]
+            
+            if len(action_seq) % 2==0:
+                mid_point = (len(action_seq) + 1) // 2  
+            else:
+                mid_point = len(action_seq) // 2 
+
+            first_half = np.array(action_seq[:mid_point])
+            second_half = np.flip(action_seq[mid_point:],axis=0)
+
+            action_seq[0::2]=second_half
+            action_seq[1::2]=first_half
+
+
+            action_seq = np.concatenate([action_seq, action_padding], axis=0)
+
+
         else:
             raise ValueError("Unknown action order")
         
@@ -411,7 +432,8 @@ class RLBenchDataset(Dataset):
 
 
 
-@hydra.main(config_path="../cfgs/", config_name="launch_act", version_base=None)
+# @hydra.main(config_path="../cfgs/", config_name="launch_act", version_base=None)
+@hydra.main(config_path="../cfgs/", config_name="launch", version_base=None)
 def main(cfg: DictConfig):
     """
     Test function for RLBenchDataset with a minimal training loop
@@ -419,11 +441,18 @@ def main(cfg: DictConfig):
     This function creates an instance of RLBenchDataset and tests its functionality
     by loading data and running a minimal training loop.
     """
+    # from src.envs.rlbench.rlbench_env import RLBenchEnvFactory
+    # env_factory = RLBenchEnvFactory()
+    # eval_env = env_factory.make_eval_env(cfg)
+    # demos = env_factory._load_demos(cfg)
+    # dataset = RLBenchDataset(cfg)
+    # dataset._demos = demos
+
+
     from src.envs.rlbench.rlbench_env import RLBenchEnvFactory
     env_factory = RLBenchEnvFactory()
-    eval_env = env_factory.make_eval_env(cfg)
-    demos = env_factory._load_demos(cfg)
-    dataset = RLBenchDataset(cfg)
+    demos, action_sequence = env_factory._load_demos(cfg, training=True)
+    dataset = RLBenchDataset(cfg, seq_len=action_sequence)
     dataset._demos = demos
 
     # 测试数据集基本功能
@@ -437,3 +466,6 @@ def main(cfg: DictConfig):
 
 if __name__ == "__main__":
     main()
+
+
+    # python -m src.dataset.rlbench_dataset task=turn_tap method.action_order="FOLD"

@@ -378,6 +378,10 @@ class CoA(BaseMethod):
 
 
         self.prepare_accelerator()
+        
+        # 统计总参数量
+        total_params = sum(p.numel() for p in self.parameters())
+        print(f"[{self.__class__.__name__}] Total model parameters: {total_params / 1e6:.2f}M")
 
     def forward(
         self,
@@ -442,7 +446,16 @@ class CoA(BaseMethod):
             a_hat = torch.flip(a_hat, dims=[1])
         elif self.action_order == "HYBRID":
             a_hat = torch.roll(a_hat, shifts=-1, dims=1)
+        elif self.action_order == "FOLD":
+            # print(f'a_hat.shape: {a_hat.shape}')
+            first_half = a_hat[:, 1::2, :]
+            second_half = torch.flip(a_hat[:, 0::2, :], dims=[1])
+            
+            a_hat = torch.cat([first_half, second_half], dim=1)
 
+            # print(f"Action predictions after folding: {a_hat}")
+            # raise NotImplementedError("FOLD action order is not implemented yet. Please implement the dynamic stopping condition based on the distance between predicted actions and the starting action.")
+            
         # dummy_action = torch.tensor([0,0,1,0,0,0,1,1], device=a_hat.device).unsqueeze(0).unsqueeze(0)
         return a_hat
         # return dummy_action
